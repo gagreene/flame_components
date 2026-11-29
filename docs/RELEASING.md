@@ -79,6 +79,88 @@ GitHub's standalone Rust workflow verifies this archive. The source for the
 optional `extended` feature ships inside `flame-components`. A crates.io release
 publishes that library crate.
 
+### Publish the crate with Trusted Publishing
+
+In the GitHub `crates-io` environment, allow deployments from tags matching `v*`
+and leave branches disallowed. The workflow checks that the tag matches the
+stable Cargo version before requesting a publish token.
+
+In the [crate settings](https://crates.io/crates/flame-components/settings), add a
+[GitHub Trusted Publisher](https://crates.io/docs/trusted-publishing) for
+`flame-components` with owner `gagreene`, repository `flame_components`, workflow
+`release-crate.yml`, and environment `crates-io`. This is a one-time setup.
+
+When promoting the next patch or minor release, include `release-crate.yml` on
+`master` before creating the stable tag. Run **Release crate** from GitHub Actions.
+By default, it runs `cargo publish --dry-run`, which packages and verifies the
+crate without uploading it. To publish, run it at the same stable tag used for
+the GitHub release and explicitly enable publishing.
+
+```bash
+# Replace vX.Y.Z with the new stable release tag.
+gh workflow run release-crate.yml --ref vX.Y.Z
+gh workflow run release-crate.yml --ref vX.Y.Z -f publish=true
+```
+
+The publish job starts after the dry run succeeds. It obtains a short-lived token
+through the `crates-io` environment and uploads the crate. GitHub records that
+deployment and links it to the published version.
+
+### Record a manual crates.io publication on GitHub
+
+After publishing the crate manually, confirm that the version is live on crates.io,
+its checksum matches the packaged `.crate` file, and the GitHub release tag resolves
+to the commit used to package it. Then record the publication in the repository's
+[`crates-io` deployment history](https://github.com/gagreene/flame_components/deployments/activity_log?environments_filter=crates-io).
+
+Set `version` and `tag` for the release. Look up the deployment ID for the tag and
+its commit.
+
+```bash
+repo=gagreene/flame_components
+version=0.2.0
+tag=v0.2.0
+crate_url="https://crates.io/crates/flame-components/$version"
+sha=$(gh api "repos/$repo/commits/$tag" --jq '.sha')
+deployment_id=$(gh api "repos/$repo/deployments?environment=crates-io&ref=$tag&sha=$sha" \
+  --jq '.[0].id // empty')
+printf 'Deployment ID: %s\n' "$deployment_id"
+```
+
+If the lookup succeeded and printed an empty ID, create a deployment with
+automatic merging disabled.
+
+```bash
+deployment_id=$(gh api --method POST "repos/$repo/deployments" --input - --jq '.id' <<EOF
+{
+  "ref": "$tag",
+  "environment": "crates-io",
+  "production_environment": true,
+  "auto_merge": false,
+  "required_contexts": [],
+  "description": "flame-components $version published manually to crates.io"
+}
+EOF
+)
+```
+
+Check the latest status using the ID from the lookup or creation step. If it
+already shows `success` and the correct crate URL, the record is complete.
+
+```bash
+gh api "repos/$repo/deployments/$deployment_id/statuses?per_page=1" \
+  --jq '.[] | {state, environment_url}'
+```
+
+Otherwise, record success and link the published version. Re-run the status check and
+confirm that the entry appears under **Deployments** on GitHub.
+
+```bash
+gh api --method POST "repos/$repo/deployments/$deployment_id/statuses" \
+  -f state=success -f "environment_url=$crate_url" \
+  -f 'description=Published manually to crates.io' -F auto_inactive=false
+```
+
 ## What goes in release notes
 
 Only externally meaningful information: new features, behavior changes, compatibility
