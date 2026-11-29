@@ -80,6 +80,10 @@ publishes that library crate.
 
 ### Publish the crate with Trusted Publishing
 
+In the GitHub `crates-io` environment, allow deployments from tags matching `v*`
+and leave branches disallowed. The workflow checks that the tag matches the
+stable Cargo version before requesting a publish token.
+
 In the [crate settings](https://crates.io/crates/flame-components/settings), add a
 [GitHub Trusted Publisher](https://crates.io/docs/trusted-publishing) for
 `flame-components` with owner `gagreene`, repository `flame_components`, workflow
