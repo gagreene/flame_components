@@ -78,6 +78,28 @@ GitHub's standalone Rust workflow verifies this archive. The source for the
 optional `extended` feature ships inside `flame-components`. A crates.io release
 publishes that library crate.
 
+### Publish the crate with Trusted Publishing
+
+In the [crate settings](https://crates.io/crates/flame-components/settings), add a
+[GitHub Trusted Publisher](https://crates.io/docs/trusted-publishing) for
+`flame-components` with owner `gagreene`, repository `flame_components`, workflow
+`release-crate.yml`, and environment `crates-io`. This is a one-time setup.
+
+After `release-crate.yml` reaches `master`, run **Release crate** from GitHub
+Actions. By default, it runs `cargo publish --dry-run`, which packages and verifies
+the crate without uploading it. For a final release, run it at the same stable tag
+used for the GitHub release and explicitly enable publishing.
+
+```bash
+# Replace vX.Y.Z with the new stable release tag.
+gh workflow run release-crate.yml --ref vX.Y.Z
+gh workflow run release-crate.yml --ref vX.Y.Z -f publish=true
+```
+
+The publish job starts after the dry run succeeds. It obtains a short-lived token
+through the `crates-io` environment and uploads the crate. GitHub records that
+deployment and links it to the published version.
+
 ### Record a manual crates.io publication on GitHub
 
 After publishing the crate manually, confirm that the version is live on crates.io,
