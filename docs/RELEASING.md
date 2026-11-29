@@ -78,6 +78,59 @@ GitHub's standalone Rust workflow verifies this archive. The source for the
 optional `extended` feature ships inside `flame-components`. A crates.io release
 publishes that library crate.
 
+### Record a manual crates.io publication on GitHub
+
+After publishing the crate manually, confirm that the version is live on crates.io,
+its checksum matches the packaged `.crate` file, and the GitHub release tag resolves
+to the commit used to package it. Then record the publication in the repository's
+[`crates-io` deployment history](https://github.com/gagreene/flame_components/deployments/activity_log?environments_filter=crates-io).
+
+Set `version` and `tag` for the release. Look up deployments for that commit and reuse
+the deployment ID if there is already a record for the tag.
+
+```bash
+repo=gagreene/flame_components
+version=0.2.0
+tag=v0.2.0
+crate_url="https://crates.io/crates/flame-components/$version"
+sha=$(gh api "repos/$repo/commits/$tag" --jq '.sha')
+gh api "repos/$repo/deployments?environment=crates-io&sha=$sha" \
+  --jq '.[] | {id, ref, sha}'
+```
+
+If the tag has no deployment record, create one with automatic merging disabled.
+
+```bash
+gh api --method POST "repos/$repo/deployments" --input - --jq '.id' <<EOF
+{
+  "ref": "$tag",
+  "environment": "crates-io",
+  "production_environment": true,
+  "auto_merge": false,
+  "required_contexts": [],
+  "description": "flame-components $version published manually to crates.io"
+}
+EOF
+```
+
+Set `deployment_id` to the ID from the lookup or creation step. Check the latest
+status. If it already shows `success` and the correct crate URL, the record is complete.
+
+```bash
+deployment_id=8141540267
+gh api "repos/$repo/deployments/$deployment_id/statuses?per_page=1" \
+  --jq '.[] | {state, environment_url}'
+```
+
+Otherwise, record success and link the published version. Re-run the status check and
+confirm that the entry appears under **Deployments** on GitHub.
+
+```bash
+gh api --method POST "repos/$repo/deployments/$deployment_id/statuses" \
+  -f state=success -f "environment_url=$crate_url" \
+  -f 'description=Published manually to crates.io' -F auto_inactive=false
+```
+
 ## What goes in release notes
 
 Only externally meaningful information: new features, behavior changes, compatibility
