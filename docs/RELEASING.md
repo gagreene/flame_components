@@ -85,10 +85,11 @@ In the [crate settings](https://crates.io/crates/flame-components/settings), add
 `flame-components` with owner `gagreene`, repository `flame_components`, workflow
 `release-crate.yml`, and environment `crates-io`. This is a one-time setup.
 
-After `release-crate.yml` reaches `master`, run **Release crate** from GitHub
-Actions. By default, it runs `cargo publish --dry-run`, which packages and verifies
-the crate without uploading it. For a final release, run it at the same stable tag
-used for the GitHub release and explicitly enable publishing.
+When promoting the next patch or minor release, include `release-crate.yml` on
+`master` before creating the stable tag. Run **Release crate** from GitHub Actions.
+By default, it runs `cargo publish --dry-run`, which packages and verifies the
+crate without uploading it. To publish, run it at the same stable tag used for
+the GitHub release and explicitly enable publishing.
 
 ```bash
 # Replace vX.Y.Z with the new stable release tag.
@@ -107,8 +108,8 @@ its checksum matches the packaged `.crate` file, and the GitHub release tag reso
 to the commit used to package it. Then record the publication in the repository's
 [`crates-io` deployment history](https://github.com/gagreene/flame_components/deployments/activity_log?environments_filter=crates-io).
 
-Set `version` and `tag` for the release. Look up deployments for that commit and reuse
-the deployment ID if there is already a record for the tag.
+Set `version` and `tag` for the release. Look up the deployment ID for the tag and
+its commit.
 
 ```bash
 repo=gagreene/flame_components
@@ -116,14 +117,16 @@ version=0.2.0
 tag=v0.2.0
 crate_url="https://crates.io/crates/flame-components/$version"
 sha=$(gh api "repos/$repo/commits/$tag" --jq '.sha')
-gh api "repos/$repo/deployments?environment=crates-io&sha=$sha" \
-  --jq '.[] | {id, ref, sha}'
+deployment_id=$(gh api "repos/$repo/deployments?environment=crates-io&ref=$tag&sha=$sha" \
+  --jq '.[0].id // empty')
+printf 'Deployment ID: %s\n' "$deployment_id"
 ```
 
-If the tag has no deployment record, create one with automatic merging disabled.
+If the lookup succeeded and printed an empty ID, create a deployment with
+automatic merging disabled.
 
 ```bash
-gh api --method POST "repos/$repo/deployments" --input - --jq '.id' <<EOF
+deployment_id=$(gh api --method POST "repos/$repo/deployments" --input - --jq '.id' <<EOF
 {
   "ref": "$tag",
   "environment": "crates-io",
@@ -133,13 +136,13 @@ gh api --method POST "repos/$repo/deployments" --input - --jq '.id' <<EOF
   "description": "flame-components $version published manually to crates.io"
 }
 EOF
+)
 ```
 
-Set `deployment_id` to the ID from the lookup or creation step. Check the latest
-status. If it already shows `success` and the correct crate URL, the record is complete.
+Check the latest status using the ID from the lookup or creation step. If it
+already shows `success` and the correct crate URL, the record is complete.
 
 ```bash
-deployment_id=8141540267
 gh api "repos/$repo/deployments/$deployment_id/statuses?per_page=1" \
   --jq '.[] | {state, environment_url}'
 ```
